@@ -1,3 +1,4 @@
+
 name: Gerar APK ChessAI
 
 on:
@@ -8,6 +9,7 @@ on:
 
 jobs:
   build:
+    name: Compilar ChessAI
     runs-on: ubuntu-latest
 
     steps:
@@ -21,36 +23,43 @@ jobs:
           java-version: '17'
 
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Extrair projeto
         run: |
-          unzip -q "ChessAI_Android_Project-1.zip" -d project
+          unzip -q ChessAI_Android_Project-1.zip -d project
 
-      - name: Compilar APK
+      - name: Localizar Gradle
+        id: gradle
         run: |
           GRADLEW=$(find project -type f -name gradlew -print -quit)
 
           if [ -z "$GRADLEW" ]; then
-            echo "Gradle Wrapper nao encontrado!"
+            echo "ERRO: Gradle Wrapper nao encontrado!"
+            echo "Confira a estrutura do arquivo ZIP."
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$GRADLEW")
-          cd "$PROJECT_DIR"
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
+      - name: Compilar APK
+        run: |
+          cd "${{ steps.gradle.outputs.dir }}"
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew --no-daemon assembleDebug
 
       - name: Preparar APK
         run: |
           mkdir -p apks
-          find project -type f -name "*.apk" \
+
+          find project -type f \
             -path "*/build/outputs/apk/*" \
+            -name "*.apk" \
             -exec cp {} apks/ \;
 
           if [ -z "$(ls -A apks)" ]; then
-            echo "Nenhum APK foi gerado!"
+            echo "ERRO: Nenhum APK foi gerado!"
             exit 1
           fi
 
@@ -59,3 +68,4 @@ jobs:
         with:
           name: ChessAI-APK
           path: apks/*.apk
+          if-no-files-found: error
