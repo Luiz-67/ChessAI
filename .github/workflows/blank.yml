@@ -1,1 +1,61 @@
+name: Gerar APK ChessAI
 
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extrair projeto
+        run: |
+          unzip -q "ChessAI_Android_Project-1.zip" -d project
+
+      - name: Compilar APK
+        run: |
+          GRADLEW=$(find project -type f -name gradlew -print -quit)
+
+          if [ -z "$GRADLEW" ]; then
+            echo "Gradle Wrapper nao encontrado!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          cd "$PROJECT_DIR"
+
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Preparar APK
+        run: |
+          mkdir -p apks
+          find project -type f -name "*.apk" \
+            -path "*/build/outputs/apk/*" \
+            -exec cp {} apks/ \;
+
+          if [ -z "$(ls -A apks)" ]; then
+            echo "Nenhum APK foi gerado!"
+            exit 1
+          fi
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChessAI-APK
+          path: apks/*.apk
