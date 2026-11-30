@@ -7,6 +7,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Compilar ChessAI
@@ -16,56 +19,64 @@ jobs:
       - name: Baixar repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Java
+      - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v4
+      - name: Configurar Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Extrair projeto
         run: |
-          unzip -q ChessAI_Android_Project-1.zip -d project
+          ZIP_FILE=$(find . -maxdepth 1 -type f \
+            -name 'ChessAI_Android_Project*.zip' \
+            -print -quit)
 
-      - name: Localizar Gradle
-        id: gradle
-        run: |
-          GRADLEW=$(find project -type f -name gradlew -print -quit)
-
-          if [ -z "$GRADLEW" ]; then
-            echo "ERRO: Gradle Wrapper nao encontrado!"
-            echo "Confira a estrutura do arquivo ZIP."
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Arquivo ZIP nao encontrado!"
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$GRADLEW")
+          unzip -q "$ZIP_FILE" -d source
+
+      - name: Localizar projeto Android
+        id: project
+        run: |
+          SETTINGS=$(find source -type f \
+            -name settings.gradle.kts -print -quit)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "Projeto Android nao encontrado!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Compilar APK
         run: |
-          cd "${{ steps.gradle.outputs.dir }}"
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          cd "${{ steps.project.outputs.dir }}"
+          gradle --no-daemon assembleDebug
 
-      - name: Preparar APK
+      - name: Verificar APK
         run: |
-          mkdir -p apks
+          APK="${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk"
 
-          find project -type f \
-            -path "*/build/outputs/apk/*" \
-            -name "*.apk" \
-            -exec cp {} apks/ \;
-
-          if [ -z "$(ls -A apks)" ]; then
-            echo "ERRO: Nenhum APK foi gerado!"
+          if [ ! -f "$APK" ]; then
+            echo "APK nao foi gerado!"
             exit 1
           fi
+
+          mkdir -p resultado
+          cp "$APK" resultado/ChessAI.apk
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: ChessAI-APK
-          path: apks/*.apk
+          path: resultado/ChessAI.apk
           if-no-files-found: error
